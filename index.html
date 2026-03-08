@@ -1,0 +1,1341 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>⚓ BattleStake PvP</title>
+<style>
+  :root {
+    --bg: #0a0f1e;
+    --surface: #0d1b2a;
+    --surface2: #1a2a3a;
+    --accent: #1e90ff;
+    --accent2: #00c6ff;
+    --gold: #ffd700;
+    --red: #ff4455;
+    --green: #00e676;
+    --text: #e0f0ff;
+    --muted: #5a7a9a;
+    --border: #1e3a5a;
+    --hit: #ff4455;
+    --miss: #3a5a7a;
+    --ship: #2a5a8a;
+    --ship-placed: #1a4a6a;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Segoe UI', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+  h1 {
+    text-align: center;
+    font-size: 2.2rem;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    padding: 20px;
+    letter-spacing: 2px;
+  }
+  .screen { display: none; }
+  .screen.active { display: block; }
+
+  /* SETUP */
+  .setup-container {
+    max-width: 700px;
+    margin: 0 auto;
+    padding: 20px;
+  }
+  .player-badge {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px 20px;
+    text-align: center;
+    font-size: 1.1rem;
+    margin-bottom: 16px;
+    color: var(--accent2);
+    letter-spacing: 1px;
+  }
+  .ship-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 16px;
+    justify-content: center;
+  }
+  .ship-item {
+    background: var(--surface2);
+    border: 2px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 14px;
+    cursor: pointer;
+    transition: all .2s;
+    font-size: 0.9rem;
+  }
+  .ship-item.selected { border-color: var(--accent); background: #0a2a4a; }
+  .ship-item.placed { border-color: var(--green); opacity: 0.6; cursor: default; }
+  .grid-wrapper {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+  .grid {
+    display: grid;
+    gap: 2px;
+    background: var(--border);
+    padding: 2px;
+    border-radius: 6px;
+  }
+  .grid.size10 { grid-template-columns: repeat(10, 38px); }
+  .cell {
+    width: 38px;
+    height: 38px;
+    background: var(--surface);
+    border-radius: 3px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.1rem;
+    cursor: pointer;
+    transition: background .15s, transform .1s;
+    user-select: none;
+  }
+  .cell:hover { background: var(--surface2); }
+  .cell.ship-preview { background: #1a3a5a; }
+  .cell.ship-placed { background: var(--ship-placed); }
+  .cell.hit { background: #3a0a0a; }
+  .cell.miss { background: #0a1a2a; }
+  .cell.sunk { background: #2a0000; }
+
+  .orientation-btn {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 8px 20px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 0.9rem;
+    transition: all .2s;
+  }
+  .orientation-btn:hover { border-color: var(--accent); }
+
+  .btn {
+    background: linear-gradient(135deg, var(--accent), #005599);
+    color: #fff;
+    border: none;
+    padding: 12px 28px;
+    border-radius: 10px;
+    font-size: 1rem;
+    cursor: pointer;
+    transition: opacity .2s, transform .1s;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+  }
+  .btn:hover { opacity: 0.9; transform: translateY(-1px); }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+  .btn.gold { background: linear-gradient(135deg, #b8860b, var(--gold)); color: #000; }
+  .btn.red { background: linear-gradient(135deg, #aa0000, var(--red)); }
+  .btn.green { background: linear-gradient(135deg, #006600, var(--green)); color: #000; }
+  .btn.sm { padding: 7px 16px; font-size: 0.85rem; }
+
+  /* PASS SCREEN */
+  .pass-screen {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 80vh;
+    gap: 24px;
+  }
+  .pass-screen h2 {
+    font-size: 2rem;
+    color: var(--accent2);
+  }
+  .pass-screen p {
+    color: var(--muted);
+    font-size: 1.1rem;
+  }
+  .big-emoji { font-size: 5rem; }
+
+  /* BATTLE */
+  .battle-container {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 16px;
+    display: grid;
+    grid-template-columns: 1fr 280px;
+    gap: 20px;
+  }
+  .battle-main { display: flex; flex-direction: column; gap: 16px; }
+  .battle-sidebar { display: flex; flex-direction: column; gap: 12px; }
+
+  .turn-banner {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px 20px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .coin-display {
+    display: flex;
+    gap: 20px;
+    align-items: center;
+  }
+  .coin-badge {
+    background: #1a1500;
+    border: 1px solid var(--gold);
+    border-radius: 8px;
+    padding: 6px 14px;
+    font-size: 0.95rem;
+  }
+  .coin-badge span { color: var(--gold); font-weight: bold; }
+
+  .grids-row {
+    display: flex;
+    gap: 20px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .grid-section { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  .grid-label {
+    font-size: 0.85rem;
+    color: var(--muted);
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+
+  .wager-panel {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+  }
+  .wager-panel h3 { font-size: 0.95rem; color: var(--muted); margin-bottom: 12px; letter-spacing: 1px; }
+  .wager-controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .wager-controls input {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 8px 12px;
+    border-radius: 8px;
+    font-size: 1rem;
+    width: 110px;
+  }
+  .quick-bets { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  .quick-bet {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--gold);
+    padding: 5px 12px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 0.85rem;
+    transition: all .2s;
+  }
+  .quick-bet:hover { border-color: var(--gold); background: #1a1500; }
+
+  .powerup-panel {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+  }
+  .powerup-panel h3 { font-size: 0.95rem; color: var(--muted); margin-bottom: 12px; letter-spacing: 1px; }
+  .powerup-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .powerup-btn {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 8px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 0.78rem;
+    text-align: center;
+    transition: all .2s;
+    line-height: 1.4;
+  }
+  .powerup-btn:hover:not(:disabled) { border-color: var(--accent2); background: #0a2a3a; }
+  .powerup-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+  .powerup-btn.active { border-color: var(--gold); background: #1a1500; }
+  .powerup-cost { color: var(--gold); font-size: 0.72rem; }
+
+  /* SIDEBAR */
+  .log-panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px;
+    flex: 1;
+    overflow: hidden;
+  }
+  .log-panel h3 { font-size: 0.85rem; color: var(--muted); margin-bottom: 10px; letter-spacing: 1px; }
+  .log-entries { display: flex; flex-direction: column; gap: 6px; max-height: 380px; overflow-y: auto; }
+  .log-entry {
+    font-size: 0.8rem;
+    padding: 5px 8px;
+    border-radius: 6px;
+    background: var(--surface2);
+    line-height: 1.4;
+  }
+  .log-entry.hit { border-left: 3px solid var(--red); }
+  .log-entry.miss { border-left: 3px solid var(--muted); }
+  .log-entry.sunk { border-left: 3px solid var(--gold); }
+  .log-entry.power { border-left: 3px solid var(--accent2); }
+  .log-entry.coin { border-left: 3px solid var(--green); }
+
+  .ships-status {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px;
+  }
+  .ships-status h3 { font-size: 0.85rem; color: var(--muted); margin-bottom: 10px; letter-spacing: 1px; }
+  .ship-row { font-size: 0.82rem; padding: 4px 0; display: flex; justify-content: space-between; }
+  .ship-row.sunk { text-decoration: line-through; color: var(--muted); }
+
+  /* MISSILE ROW SELECT */
+  .row-col-select {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px;
+    display: none;
+    gap: 10px;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .row-col-select.visible { display: flex; }
+  .row-col-select select {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 6px 10px;
+    border-radius: 6px;
+    font-size: 0.9rem;
+  }
+
+  /* WINNER */
+  .winner-screen {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 80vh;
+    gap: 20px;
+    text-align: center;
+    padding: 20px;
+  }
+  .winner-screen h2 { font-size: 3rem; color: var(--gold); }
+  .winner-stats {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 24px 40px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    font-size: 1.05rem;
+  }
+  .stat-row { display: flex; justify-content: space-between; gap: 40px; }
+  .stat-label { color: var(--muted); }
+  .stat-val { color: var(--accent2); font-weight: bold; }
+
+  /* CONFETTI */
+  .confetti-container {
+    position: fixed; top: 0; left: 0;
+    width: 100%; height: 100%;
+    pointer-events: none;
+    overflow: hidden;
+    z-index: 9999;
+  }
+  .confetti-piece {
+    position: absolute;
+    top: -10px;
+    width: 10px; height: 10px;
+    animation: fall linear forwards;
+    border-radius: 2px;
+  }
+  @keyframes fall {
+    to { transform: translateY(110vh) rotate(720deg); opacity: 0; }
+  }
+
+  /* ROW/COL LABELS */
+  .grid-with-labels { position: relative; }
+  .col-labels, .row-labels-wrap { display: flex; gap: 2px; }
+  .col-labels { padding-left: 22px; }
+  .col-lbl, .row-lbl {
+    width: 38px; height: 18px;
+    text-align: center;
+    font-size: 0.65rem;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .row-lbl { width: 18px; height: 38px; }
+  .row-labels { display: flex; flex-direction: column; gap: 2px; }
+
+  .status-msg {
+    color: var(--accent2);
+    font-size: 0.9rem;
+    min-height: 20px;
+    text-align: center;
+  }
+
+  @media (max-width: 750px) {
+    .battle-container { grid-template-columns: 1fr; }
+    .cell { width: 30px; height: 30px; font-size: 0.85rem; }
+    .grid.size10 { grid-template-columns: repeat(10, 30px); }
+    .col-lbl, .row-lbl { width: 30px; height: 30px; }
+    h1 { font-size: 1.5rem; }
+  }
+</style>
+</head>
+<body>
+
+<h1>⚓ BATTLESTAKE PvP</h1>
+
+<!-- SCREEN: SETUP -->
+<div id="screen-setup" class="screen active">
+  <div class="setup-container">
+    <div class="player-badge" id="setup-player-badge">🎯 PLAYER 1 — Place Your Fleet</div>
+    <div class="ship-list" id="ship-list"></div>
+    <div style="display:flex;gap:10px;justify-content:center;margin-bottom:12px;flex-wrap:wrap;">
+      <button class="orientation-btn" id="orientation-btn" onclick="toggleOrientation()">↔️ Horizontal</button>
+      <button class="btn sm" onclick="autoPlace()">🎲 Auto Place</button>
+      <button class="btn sm red" onclick="clearGrid()">🗑️ Clear</button>
+    </div>
+    <div class="grid-wrapper">
+      <div class="col-labels" id="setup-col-labels"></div>
+      <div style="display:flex;gap:4px">
+        <div class="row-labels" id="setup-row-labels"></div>
+        <div class="grid size10" id="setup-grid"></div>
+      </div>
+    </div>
+    <div class="status-msg" id="setup-status">Select a ship, then click the grid to place it.</div>
+    <div style="text-align:center;margin-top:16px">
+      <button class="btn" id="setup-ready-btn" onclick="finishSetup()" disabled>✅ Ready!</button>
+    </div>
+  </div>
+</div>
+
+<!-- SCREEN: PASS -->
+<div id="screen-pass" class="screen">
+  <div class="pass-screen">
+    <div class="big-emoji">🙈</div>
+    <h2 id="pass-title">Pass the Device!</h2>
+    <p id="pass-subtitle">Hand it to the next player before continuing.</p>
+    <button class="btn gold" onclick="proceedFromPass()">👁️ I'm Ready</button>
+  </div>
+</div>
+
+<!-- SCREEN: BATTLE -->
+<div id="screen-battle" class="screen">
+  <div class="battle-container">
+    <div class="battle-main">
+      <div class="turn-banner">
+        <div id="turn-label" style="font-size:1.1rem;font-weight:bold;color:var(--accent2);">Player 1's Turn</div>
+        <div class="coin-display">
+          <div class="coin-badge">P1: 🪙 <span id="p1-coins">1000</span></div>
+          <div class="coin-badge">P2: 🪙 <span id="p2-coins">1000</span></div>
+        </div>
+      </div>
+
+      <!-- POWERUPS -->
+      <div class="powerup-panel">
+        <h3>⚡ POWERUPS (one-time use)</h3>
+        <div class="powerup-grid">
+          <button class="powerup-btn" id="pu-radar" onclick="activatePowerup('radar')">
+            🔍 Radar Scan<br><span class="powerup-cost">200 coins</span><br><small>Reveal 3×3 area</small>
+          </button>
+          <button class="powerup-btn" id="pu-double" onclick="activatePowerup('double')">
+            💥 Double Shot<br><span class="powerup-cost">150 coins</span><br><small>Fire 2 cells</small>
+          </button>
+          <button class="powerup-btn" id="pu-missile" onclick="activatePowerup('missile')">
+            🚀 Missile Strike<br><span class="powerup-cost">400 coins</span><br><small>Full row or column</small>
+          </button>
+          <button class="powerup-btn" id="pu-shield" onclick="activatePowerup('shield')">
+            🛡️ Shield<br><span class="powerup-cost">250 coins</span><br><small>Block next hit</small>
+          </button>
+        </div>
+      </div>
+
+      <!-- MISSILE ROW/COL SELECT -->
+      <div class="row-col-select" id="missile-select">
+        <span style="color:var(--muted);font-size:0.9rem;">🚀 Strike:</span>
+        <select id="missile-type">
+          <option value="row">Row</option>
+          <option value="col">Column</option>
+        </select>
+        <select id="missile-index"></select>
+        <button class="btn sm" onclick="fireMissile()">Launch!</button>
+        <button class="btn sm red" onclick="cancelMissile()">Cancel</button>
+      </div>
+
+      <!-- WAGER -->
+      <div class="wager-panel">
+        <h3>🪙 WAGER (optional)</h3>
+        <div class="wager-controls">
+          <input type="number" id="wager-input" min="0" max="1000" placeholder="0" value="0">
+          <button class="btn sm gold" onclick="setWager('allin')">ALL IN 🎰</button>
+          <button class="btn sm red" onclick="setWager(0)">No Bet</button>
+        </div>
+        <div class="quick-bets">
+          <span style="color:var(--muted);font-size:0.8rem;">Quick:</span>
+          <div class="quick-bet" onclick="setWager(10)">10</div>
+          <div class="quick-bet" onclick="setWager(50)">50</div>
+          <div class="quick-bet" onclick="setWager(100)">100</div>
+          <div class="quick-bet" onclick="setWager(250)">250</div>
+          <div class="quick-bet" onclick="setWager(500)">500</div>
+        </div>
+      </div>
+
+      <!-- GRIDS -->
+      <div class="grids-row">
+        <div class="grid-section">
+          <div class="grid-label" id="enemy-grid-label">🎯 Enemy Waters (click to fire)</div>
+          <div>
+            <div class="col-labels" id="battle-enemy-col-labels"></div>
+            <div style="display:flex;gap:4px">
+              <div class="row-labels" id="battle-enemy-row-labels"></div>
+              <div class="grid size10" id="enemy-grid"></div>
+            </div>
+          </div>
+        </div>
+        <div class="grid-section">
+          <div class="grid-label">🚢 Your Fleet</div>
+          <div>
+            <div class="col-labels" id="battle-own-col-labels"></div>
+            <div style="display:flex;gap:4px">
+              <div class="row-labels" id="battle-own-row-labels"></div>
+              <div class="grid size10" id="own-grid"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="status-msg" id="battle-status">Click on the enemy grid to fire!</div>
+    </div>
+
+    <div class="battle-sidebar">
+      <div class="ships-status">
+        <h3>🚢 ENEMY SHIPS</h3>
+        <div id="enemy-ships-list"></div>
+      </div>
+      <div class="log-panel">
+        <h3>📋 BATTLE LOG</h3>
+        <div class="log-entries" id="log-entries"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- SCREEN: WINNER -->
+<div id="screen-winner" class="screen">
+  <div class="confetti-container" id="confetti"></div>
+  <div class="winner-screen">
+    <div class="big-emoji">🏆</div>
+    <h2 id="winner-title">Player 1 Wins!</h2>
+    <div class="winner-stats" id="winner-stats"></div>
+    <button class="btn gold" onclick="restartGame()">🔄 Play Again</button>
+  </div>
+</div>
+
+<script>
+// ============================================================
+// GAME STATE
+// ============================================================
+const SHIPS = [
+  { name: 'Carrier',    size: 5, emoji: '🛳️' },
+  { name: 'Battleship', size: 4, emoji: '⛴️' },
+  { name: 'Cruiser',    size: 3, emoji: '🚢' },
+  { name: 'Submarine',  size: 3, emoji: '🤿' },
+  { name: 'Destroyer',  size: 2, emoji: '🛥️' },
+];
+
+let state = null;
+
+function initState() {
+  return {
+    phase: 'setup',        // 'setup' | 'pass1' | 'setup2' | 'pass2' | 'battle' | 'winner'
+    setupPlayer: 0,        // 0 = P1 setting up, 1 = P2 setting up
+    currentPlayer: 0,      // 0 or 1 during battle
+    players: [
+      createPlayer('Player 1'),
+      createPlayer('Player 2'),
+    ],
+    selectedShip: null,
+    orientation: 'h',      // 'h' or 'v'
+    activePowerup: null,
+    doubleShot: { active: false, shotsLeft: 0 },
+    pendingWager: 0,
+    log: [],
+    stats: [
+      { hits: 0, misses: 0, coinsWon: 0, coinsLost: 0 },
+      { hits: 0, misses: 0, coinsWon: 0, coinsLost: 0 },
+    ],
+  };
+}
+
+function createPlayer(name) {
+  return {
+    name,
+    grid: Array(100).fill(null),    // null | shipIndex | 'hit' | 'miss'
+    enemyView: Array(100).fill(null), // null | 'hit' | 'miss' | 'radar'
+    ships: SHIPS.map((s, i) => ({ ...s, cells: [], sunk: false, id: i })),
+    coins: 1000,
+    powerups: { radar: false, double: false, missile: false, shield: false },
+    shield: false,
+  };
+}
+
+// ============================================================
+// GRID HELPERS
+// ============================================================
+function idx(r, c) { return r * 10 + c; }
+function rc(i)     { return [Math.floor(i / 10), i % 10]; }
+
+function buildGridLabels(colEl, rowEl) {
+  colEl.innerHTML = '';
+  rowEl.innerHTML = '';
+  for (let c = 0; c < 10; c++) {
+    const d = document.createElement('div');
+    d.className = 'col-lbl';
+    d.textContent = String.fromCharCode(65 + c);
+    colEl.appendChild(d);
+  }
+  for (let r = 0; r < 10; r++) {
+    const d = document.createElement('div');
+    d.className = 'row-lbl';
+    d.textContent = r + 1;
+    rowEl.appendChild(d);
+  }
+}
+
+function renderGrid(el, data, clickFn, opts = {}) {
+  el.innerHTML = '';
+  for (let i = 0; i < 100; i++) {
+    const cell = document.createElement('div');
+    cell.className = 'cell';
+    const v = data[i];
+    if (v === 'hit')   { cell.classList.add('hit');  cell.textContent = '💥'; }
+    else if (v === 'miss') { cell.classList.add('miss'); cell.textContent = '💧'; }
+    else if (v === 'sunk') { cell.classList.add('sunk'); cell.textContent = '💥'; }
+    else if (v === 'radar') { cell.textContent = '🔍'; }
+    else if (typeof v === 'number' && !opts.hide) {
+      cell.classList.add('ship-placed');
+      cell.textContent = SHIPS[v].emoji;
+    }
+    if (opts.preview && opts.preview.includes(i)) cell.classList.add('ship-preview');
+    if (clickFn) cell.onclick = () => clickFn(i);
+    if (opts.clickable && v === null) cell.style.cursor = 'crosshair';
+    el.appendChild(cell);
+  }
+}
+
+// ============================================================
+// SETUP PHASE
+// ============================================================
+let previewCells = [];
+
+function initSetup() {
+  buildGridLabels(
+    document.getElementById('setup-col-labels'),
+    document.getElementById('setup-row-labels')
+  );
+  renderShipList();
+  renderSetupGrid();
+  document.getElementById('setup-status').textContent = 'Select a ship, then click the grid to place it.';
+  document.getElementById('setup-ready-btn').disabled = true;
+}
+
+function renderShipList() {
+  const p = state.players[state.setupPlayer];
+  const el = document.getElementById('ship-list');
+  el.innerHTML = '';
+  p.ships.forEach((s, i) => {
+    const d = document.createElement('div');
+    d.className = 'ship-item' + (s.cells.length > 0 ? ' placed' : '') + (state.selectedShip === i && s.cells.length === 0 ? ' selected' : '');
+    d.textContent = s.emoji + ' ' + s.name + ' (' + s.size + ')';
+    if (s.cells.length === 0) d.onclick = () => selectShip(i);
+    el.appendChild(d);
+  });
+}
+
+function selectShip(i) {
+  state.selectedShip = i;
+  renderShipList();
+  renderSetupGrid();
+}
+
+function toggleOrientation() {
+  state.orientation = state.orientation === 'h' ? 'v' : 'h';
+  document.getElementById('orientation-btn').textContent = state.orientation === 'h' ? '↔️ Horizontal' : '↕️ Vertical';
+  renderSetupGrid();
+}
+
+function getPlacementCells(start, size, orient) {
+  const [r, c] = rc(start);
+  const cells = [];
+  for (let i = 0; i < size; i++) {
+    if (orient === 'h') {
+      if (c + i >= 10) return null;
+      cells.push(idx(r, c + i));
+    } else {
+      if (r + i >= 10) return null;
+      cells.push(idx(r + i, c));
+    }
+  }
+  return cells;
+}
+
+function isValidPlacement(cells, grid, shipIdx) {
+  if (!cells) return false;
+  for (const ci of cells) {
+    const v = grid[ci];
+    if (v !== null && v !== shipIdx) return false;
+  }
+  return true;
+}
+
+function renderSetupGrid() {
+  const p = state.players[state.setupPlayer];
+  const el = document.getElementById('setup-grid');
+  el.innerHTML = '';
+  for (let i = 0; i < 100; i++) {
+    const cell = document.createElement('div');
+    cell.className = 'cell';
+    const v = p.grid[i];
+    if (typeof v === 'number') {
+      cell.classList.add('ship-placed');
+      cell.textContent = SHIPS[v].emoji;
+    }
+    if (previewCells.includes(i)) cell.classList.add('ship-preview');
+    cell.onmouseenter = () => onSetupHover(i);
+    cell.onmouseleave = () => { previewCells = []; renderSetupGrid(); };
+    cell.onclick = () => onSetupClick(i);
+    el.appendChild(cell);
+  }
+}
+
+function onSetupHover(i) {
+  if (state.selectedShip === null) return;
+  const s = state.players[state.setupPlayer].ships[state.selectedShip];
+  if (s.cells.length > 0) return;
+  const cells = getPlacementCells(i, s.size, state.orientation);
+  previewCells = (cells && isValidPlacement(cells, state.players[state.setupPlayer].grid, state.selectedShip)) ? cells : [];
+  renderSetupGrid();
+}
+
+function onSetupClick(i) {
+  if (state.selectedShip === null) {
+    document.getElementById('setup-status').textContent = 'Select a ship first!';
+    return;
+  }
+  const p = state.players[state.setupPlayer];
+  const s = p.ships[state.selectedShip];
+  if (s.cells.length > 0) return;
+  const cells = getPlacementCells(i, s.size, state.orientation);
+  if (!cells || !isValidPlacement(cells, p.grid, state.selectedShip)) {
+    document.getElementById('setup-status').textContent = '❌ Cannot place here!';
+    return;
+  }
+  cells.forEach(ci => { p.grid[ci] = state.selectedShip; });
+  s.cells = cells;
+  state.selectedShip = null;
+  previewCells = [];
+  renderShipList();
+  renderSetupGrid();
+  const allPlaced = p.ships.every(s => s.cells.length > 0);
+  document.getElementById('setup-ready-btn').disabled = !allPlaced;
+  document.getElementById('setup-status').textContent = allPlaced ? '✅ All ships placed!' : 'Place remaining ships.';
+}
+
+function autoPlace() {
+  clearGrid();
+  const p = state.players[state.setupPlayer];
+  p.ships.forEach((s, si) => {
+    let placed = false;
+    let attempts = 0;
+    while (!placed && attempts < 500) {
+      attempts++;
+      const orient = Math.random() < 0.5 ? 'h' : 'v';
+      const r = Math.floor(Math.random() * 10);
+      const c = Math.floor(Math.random() * 10);
+      const cells = getPlacementCells(idx(r, c), s.size, orient);
+      if (cells && isValidPlacement(cells, p.grid, si)) {
+        cells.forEach(ci => { p.grid[ci] = si; });
+        s.cells = cells;
+        placed = true;
+      }
+    }
+  });
+  state.selectedShip = null;
+  previewCells = [];
+  renderShipList();
+  renderSetupGrid();
+  document.getElementById('setup-ready-btn').disabled = false;
+  document.getElementById('setup-status').textContent = '✅ Fleet auto-placed!';
+}
+
+function clearGrid() {
+  const p = state.players[state.setupPlayer];
+  p.grid = Array(100).fill(null);
+  p.ships.forEach(s => { s.cells = []; });
+  state.selectedShip = null;
+  previewCells = [];
+  renderShipList();
+  renderSetupGrid();
+  document.getElementById('setup-ready-btn').disabled = true;
+  document.getElementById('setup-status').textContent = 'Grid cleared. Place your ships.';
+}
+
+function finishSetup() {
+  if (state.setupPlayer === 0) {
+    // P1 done, pass to P2
+    state.phase = 'pass1';
+    showScreen('screen-pass');
+    document.getElementById('pass-title').textContent = '🙈 Player 2, look away!';
+    document.getElementById('pass-subtitle').textContent = 'Player 1 is done. Pass the device to Player 2.';
+  } else {
+    // P2 done, start battle
+    state.phase = 'battle';
+    state.currentPlayer = 0;
+    showScreen('screen-battle');
+    initBattle();
+  }
+}
+
+function proceedFromPass() {
+  if (state.phase === 'pass1') {
+    state.setupPlayer = 1;
+    state.phase = 'setup2';
+    document.getElementById('setup-player-badge').textContent = '🎯 PLAYER 2 — Place Your Fleet';
+    clearGrid();
+    showScreen('screen-setup');
+  } else if (state.phase === 'pass2') {
+    state.phase = 'battle';
+    showScreen('screen-battle');
+    refreshBattle();
+  }
+}
+
+// ============================================================
+// BATTLE PHASE
+// ============================================================
+function initBattle() {
+  buildGridLabels(
+    document.getElementById('battle-enemy-col-labels'),
+    document.getElementById('battle-enemy-row-labels')
+  );
+  buildGridLabels(
+    document.getElementById('battle-own-col-labels'),
+    document.getElementById('battle-own-row-labels')
+  );
+  state.pendingWager = 0;
+  document.getElementById('wager-input').value = 0;
+  refreshBattle();
+}
+
+function refreshBattle() {
+  const cp = state.currentPlayer;
+  const ep = 1 - cp;
+  const cur = state.players[cp];
+  const enemy = state.players[ep];
+
+  document.getElementById('turn-label').textContent = cur.name + "'s Turn" + (cur.shield ? ' 🛡️' : '');
+  document.getElementById('p1-coins').textContent = state.players[0].coins;
+  document.getElementById('p2-coins').textContent = state.players[1].coins;
+  document.getElementById('enemy-grid-label').textContent = '🎯 ' + enemy.name + "'s Waters";
+
+  // Enemy grid (hidden ships, show hits/misses/radar)
+  renderGrid(
+    document.getElementById('enemy-grid'),
+    cur.enemyView,
+    onEnemyClick,
+    { hide: true, clickable: true }
+  );
+
+  // Own grid
+  renderGrid(
+    document.getElementById('own-grid'),
+    cur.grid,
+    null,
+    { hide: false }
+  );
+
+  // Powerups
+  ['radar','double','missile','shield'].forEach(pu => {
+    const btn = document.getElementById('pu-' + pu);
+    const costs = { radar: 200, double: 150, missile: 400, shield: 250 };
+    const used = cur.powerups[pu];
+    btn.disabled = used || cur.coins < costs[pu];
+    btn.classList.toggle('active', state.activePowerup === pu);
+    if (used) btn.style.opacity = '0.25';
+  });
+
+  // Enemy ships status
+  const shipsEl = document.getElementById('enemy-ships-list');
+  shipsEl.innerHTML = '';
+  enemy.ships.forEach(s => {
+    const d = document.createElement('div');
+    d.className = 'ship-row' + (s.sunk ? ' sunk' : '');
+    d.innerHTML = '<span>' + s.emoji + ' ' + s.name + '</span><span>' + (s.sunk ? '💀' : '🟢') + '</span>';
+    shipsEl.appendChild(d);
+  });
+
+  // Double shot indicator
+  if (state.doubleShot.active) {
+    document.getElementById('battle-status').textContent = '💥 Double Shot! ' + state.doubleShot.shotsLeft + ' shot(s) left.';
+  } else {
+    document.getElementById('battle-status').textContent = 'Click on the enemy grid to fire!';
+  }
+}
+
+function setWager(val) {
+  const cp = state.currentPlayer;
+  const coins = state.players[cp].coins;
+  if (val === 'allin') val = coins;
+  val = Math.max(0, Math.min(val, coins));
+  state.pendingWager = val;
+  document.getElementById('wager-input').value = val;
+}
+
+function activatePowerup(pu) {
+  const cp = state.currentPlayer;
+  const cur = state.players[cp];
+  const costs = { radar: 200, double: 150, missile: 400, shield: 250 };
+  if (cur.powerups[pu] || cur.coins < costs[pu]) return;
+
+  if (state.activePowerup === pu) {
+    // Toggle off
+    state.activePowerup = null;
+    document.getElementById('missile-select').classList.remove('visible');
+    refreshBattle();
+    return;
+  }
+
+  state.activePowerup = pu;
+
+  if (pu === 'shield') {
+    // Instant use
+    cur.coins -= costs.shield;
+    cur.powerups.shield = true;
+    cur.shield = true;
+    state.activePowerup = null;
+    addLog('power', cur.name + ' activated 🛡️ Shield!');
+    refreshBattle();
+    return;
+  }
+
+  if (pu === 'missile') {
+    // Show row/col selector
+    const sel = document.getElementById('missile-index');
+    sel.innerHTML = '';
+    for (let i = 0; i < 10; i++) {
+      const opt = document.createElement('option');
+      opt.value = i;
+      opt.textContent = document.getElementById('missile-type').value === 'row' ? (i + 1) : String.fromCharCode(65 + i);
+      sel.appendChild(opt);
+    }
+    document.getElementById('missile-type').onchange = function() {
+      sel.innerHTML = '';
+      const isRow = this.value === 'row';
+      for (let i = 0; i < 10; i++) {
+        const opt = document.createElement('option');
+        opt.value = i;
+        opt.textContent = isRow ? (i + 1) : String.fromCharCode(65 + i);
+        sel.appendChild(opt);
+      }
+    };
+    document.getElementById('missile-select').classList.add('visible');
+  }
+
+  refreshBattle();
+}
+
+function cancelMissile() {
+  state.activePowerup = null;
+  document.getElementById('missile-select').classList.remove('visible');
+  refreshBattle();
+}
+
+function fireMissile() {
+  const cp = state.currentPlayer;
+  const ep = 1 - cp;
+  const cur = state.players[cp];
+  const enemy = state.players[ep];
+  const type = document.getElementById('missile-type').value;
+  const lineIdx = parseInt(document.getElementById('missile-index').value);
+
+  cur.coins -= 400;
+  cur.powerups.missile = true;
+  state.activePowerup = null;
+  document.getElementById('missile-select').classList.remove('visible');
+
+  let hits = 0;
+  for (let i = 0; i < 10; i++) {
+    const cellIdx = type === 'row' ? idx(lineIdx, i) : idx(i, lineIdx);
+    const v = enemy.grid[cellIdx];
+    if (cur.enemyView[cellIdx] === null || cur.enemyView[cellIdx] === 'radar') {
+      if (typeof v === 'number') {
+        cur.enemyView[cellIdx] = 'hit';
+        enemy.grid[cellIdx] = 'hit';
+        hits++;
+        checkSunk(enemy, cur, v);
+      } else if (v === null) {
+        cur.enemyView[cellIdx] = 'miss';
+        enemy.grid[cellIdx] = 'miss';
+      }
+    }
+  }
+
+  const label = type === 'row' ? 'Row ' + (lineIdx + 1) : 'Col ' + String.fromCharCode(65 + lineIdx);
+  addLog('power', cur.name + ' 🚀 Missile Strike on ' + label + '! ' + hits + ' hits!');
+
+  // Wager resolution for missile
+  const wager = parseInt(document.getElementById('wager-input').value) || 0;
+  if (wager > 0) {
+    if (hits > 0) {
+      cur.coins += wager * 2;
+      addLog('coin', cur.name + ' won 🪙' + (wager * 2) + ' (missile hit)!');
+      state.stats[cp].coinsWon += wager;
+    } else {
+      cur.coins -= wager;
+      addLog('coin', cur.name + ' lost 🪙' + wager + ' (missile miss).');
+      state.stats[cp].coinsLost += wager;
+    }
+  }
+
+  checkWin();
+  endTurn();
+}
+
+function onEnemyClick(i) {
+  const cp = state.currentPlayer;
+  const ep = 1 - cp;
+  const cur = state.players[cp];
+  const enemy = state.players[ep];
+
+  // Can't fire at revealed cell
+  const view = cur.enemyView[i];
+  if (view === 'hit' || view === 'miss' || view === 'sunk') return;
+  if (state.activePowerup === 'missile') return;
+
+  if (state.activePowerup === 'radar') {
+    fireRadar(i);
+    return;
+  }
+
+  // Normal fire
+  fireAt(i);
+}
+
+function fireRadar(center) {
+  const cp = state.currentPlayer;
+  const cur = state.players[cp];
+  const enemy = state.players[1 - cp];
+  const [cr, cc] = rc(center);
+
+  cur.coins -= 200;
+  cur.powerups.radar = true;
+  state.activePowerup = null;
+
+  for (let dr = -1; dr <= 1; dr++) {
+    for (let dc = -1; dc <= 1; dc++) {
+      const nr = cr + dr, nc = cc + dc;
+      if (nr < 0 || nr >= 10 || nc < 0 || nc >= 10) continue;
+      const ci = idx(nr, nc);
+      if (cur.enemyView[ci] === null) {
+        const v = enemy.grid[ci];
+        cur.enemyView[ci] = (typeof v === 'number') ? 'radar' : 'miss';
+      }
+    }
+  }
+
+  addLog('power', cur.name + ' used 🔍 Radar at ' + String.fromCharCode(65 + cc) + (cr + 1) + '!');
+  endTurn();
+}
+
+function fireAt(i) {
+  const cp = state.currentPlayer;
+  const ep = 1 - cp;
+  const cur = state.players[cp];
+  const enemy = state.players[ep];
+
+  const wager = Math.max(0, Math.min(parseInt(document.getElementById('wager-input').value) || 0, cur.coins));
+  const [r, c] = rc(i);
+  const coord = String.fromCharCode(65 + c) + (r + 1);
+  const v = enemy.grid[i];
+
+  let isHit = typeof v === 'number';
+
+  // Shield check
+  if (isHit && enemy.shield) {
+    enemy.shield = false;
+    addLog('power', enemy.name + "'s 🛡️ Shield blocked the hit at " + coord + "!");
+    isHit = false;
+    cur.enemyView[i] = 'miss';
+    enemy.grid[i] = 'miss';
+  } else if (isHit) {
+    const shipIdx = v;
+    cur.enemyView[i] = 'hit';
+    enemy.grid[i] = 'hit';
+    state.stats[cp].hits++;
+    addLog('hit', cur.name + ' 💥 HIT at ' + coord + '!');
+    checkSunk(enemy, cur, shipIdx);
+
+    if (wager > 0) {
+      cur.coins += wager * 2;
+      addLog('coin', cur.name + ' won 🪙' + (wager * 2) + '!');
+      state.stats[cp].coinsWon += wager;
+    }
+  } else {
+    cur.enemyView[i] = 'miss';
+    enemy.grid[i] = 'miss';
+    state.stats[cp].misses++;
+    addLog('miss', cur.name + ' 💧 missed at ' + coord + '.');
+
+    if (wager > 0) {
+      cur.coins -= wager;
+      if (cur.coins < 0) cur.coins = 0;
+      addLog('coin', cur.name + ' lost 🪙' + wager + '.');
+      state.stats[cp].coinsLost += wager;
+    }
+  }
+
+  // Double shot
+  if (state.doubleShot.active) {
+    state.doubleShot.shotsLeft--;
+    if (state.doubleShot.shotsLeft <= 0) {
+      state.doubleShot.active = false;
+      endTurn();
+    } else {
+      refreshBattle();
+    }
+    return;
+  }
+
+  if (checkWin()) return;
+  endTurn();
+}
+
+function checkSunk(enemy, cur, shipIdx) {
+  const ship = enemy.ships[shipIdx];
+  if (ship.sunk) return;
+  const allHit = ship.cells.every(ci => enemy.grid[ci] === 'hit');
+  if (allHit) {
+    ship.sunk = true;
+    ship.cells.forEach(ci => {
+      cur.enemyView[ci] = 'sunk';
+      enemy.grid[ci] = 'sunk';
+    });
+    const bonus = ship.size * 100;
+    cur.coins += bonus;
+    addLog('sunk', ship.emoji + ' ' + ship.name + ' SUNK! +🪙' + bonus + ' bonus!');
+    state.stats[state.currentPlayer].coinsWon += bonus;
+  }
+}
+
+function checkWin() {
+  const ep = 1 - state.currentPlayer;
+  const enemy = state.players[ep];
+  if (enemy.ships.every(s => s.sunk)) {
+    showWinner(state.currentPlayer);
+    return true;
+  }
+  return false;
+}
+
+function endTurn() {
+  state.currentPlayer = 1 - state.currentPlayer;
+  state.pendingWager = 0;
+  document.getElementById('wager-input').value = 0;
+  state.activePowerup = null;
+  document.getElementById('missile-select').classList.remove('visible');
+
+  // Pass screen
+  state.phase = 'pass2';
+  showScreen('screen-pass');
+  const next = state.players[state.currentPlayer];
+  document.getElementById('pass-title').textContent = '🙈 Look Away!';
+  document.getElementById('pass-subtitle').textContent = 'Pass the device to ' + next.name + '.';
+}
+
+// Double shot power
+function handleDoubleShot() {
+  const cp = state.currentPlayer;
+  const cur = state.players[cp];
+  cur.coins -= 150;
+  cur.powerups.double = true;
+  state.activePowerup = null;
+  state.doubleShot = { active: true, shotsLeft: 2 };
+  addLog('power', cur.name + ' activated 💥 Double Shot!');
+  refreshBattle();
+}
+
+// Override activatePowerup for double
+const _origActivate = activatePowerup;
+// Already handled in activatePowerup via regular click — add double handling
+document.addEventListener('DOMContentLoaded', () => {
+  // handled via onclick
+});
+
+// ============================================================
+// LOG
+// ============================================================
+function addLog(type, msg) {
+  state.log.unshift({ type, msg });
+  const el = document.getElementById('log-entries');
+  el.innerHTML = '';
+  state.log.slice(0, 30).forEach(entry => {
+    const d = document.createElement('div');
+    d.className = 'log-entry ' + entry.type;
+    d.textContent = entry.msg;
+    el.appendChild(d);
+  });
+}
+
+// ============================================================
+// WINNER
+// ============================================================
+function showWinner(playerIdx) {
+  const winner = state.players[playerIdx];
+  const loser = state.players[1 - playerIdx];
+  showScreen('screen-winner');
+  document.getElementById('winner-title').textContent = '🏆 ' + winner.name + ' Wins!';
+
+  const s0 = state.stats[0], s1 = state.stats[1];
+  document.getElementById('winner-stats').innerHTML = `
+    <div class="stat-row"><span class="stat-label">Winner</span><span class="stat-val">${winner.name} 🏆</span></div>
+    <div class="stat-row"><span class="stat-label">${state.players[0].name} Coins</span><span class="stat-val">🪙 ${state.players[0].coins}</span></div>
+    <div class="stat-row"><span class="stat-label">${state.players[1].name} Coins</span><span class="stat-val">🪙 ${state.players[1].coins}</span></div>
+    <div class="stat-row"><span class="stat-label">${state.players[0].name} Accuracy</span><span class="stat-val">${accuracy(s0)}%</span></div>
+    <div class="stat-row"><span class="stat-label">${state.players[1].name} Accuracy</span><span class="stat-val">${accuracy(s1)}%</span></div>
+  `;
+  launchConfetti();
+}
+
+function accuracy(s) {
+  const total = s.hits + s.misses;
+  return total === 0 ? 0 : Math.round((s.hits / total) * 100);
+}
+
+function launchConfetti() {
+  const container = document.getElementById('confetti');
+  container.innerHTML = '';
+  const colors = ['#ffd700','#1e90ff','#ff4455','#00e676','#ff9900','#aa00ff'];
+  for (let i = 0; i < 80; i++) {
+    const p = document.createElement('div');
+    p.className = 'confetti-piece';
+    p.style.left = Math.random() * 100 + 'vw';
+    p.style.background = colors[Math.floor(Math.random() * colors.length)];
+    p.style.animationDuration = (2 + Math.random() * 3) + 's';
+    p.style.animationDelay = Math.random() * 2 + 's';
+    p.style.width = (6 + Math.random() * 10) + 'px';
+    p.style.height = (6 + Math.random() * 10) + 'px';
+    p.style.borderRadius = Math.random() > 0.5 ? '50%' : '2px';
+    container.appendChild(p);
+  }
+}
+
+// ============================================================
+// SCREEN MANAGEMENT
+// ============================================================
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+
+function restartGame() {
+  state = initState();
+  document.getElementById('setup-player-badge').textContent = '🎯 PLAYER 1 — Place Your Fleet';
+  document.getElementById('orientation-btn').textContent = '↔️ Horizontal';
+  showScreen('screen-setup');
+  initSetup();
+}
+
+// ============================================================
+// OVERRIDE activatePowerup for double shot correctly
+// ============================================================
+function activatePowerup(pu) {
+  const cp = state.currentPlayer;
+  const cur = state.players[cp];
+  const costs = { radar: 200, double: 150, missile: 400, shield: 250 };
+
+  if (cur.powerups[pu]) return;
+  if (cur.coins < costs[pu]) {
+    document.getElementById('battle-status').textContent = '❌ Not enough coins!';
+    return;
+  }
+
+  if (state.activePowerup === pu) {
+    state.activePowerup = null;
+    document.getElementById('missile-select').classList.remove('visible');
+    refreshBattle();
+    return;
+  }
+
+  state.activePowerup = pu;
+
+  if (pu === 'shield') {
+    cur.coins -= costs.shield;
+    cur.powerups.shield = true;
+    cur.shield = true;
+    state.activePowerup = null;
+    addLog('power', cur.name + ' activated 🛡️ Shield!');
+    refreshBattle();
+    return;
+  }
+
+  if (pu === 'double') {
+    cur.coins -= costs.double;
+    cur.powerups.double = true;
+    state.activePowerup = null;
+    state.doubleShot = { active: true, shotsLeft: 2 };
+    addLog('power', cur.name + ' activated 💥 Double Shot!');
+    refreshBattle();
+    return;
+  }
+
+  if (pu === 'missile') {
+    const sel = document.getElementById('missile-index');
+    sel.innerHTML = '';
+    for (let i = 0; i < 10; i++) {
+      const opt = document.createElement('option');
+      opt.value = i;
+      opt.textContent = i + 1;
+      sel.appendChild(opt);
+    }
+    document.getElementById('missile-type').onchange = function() {
+      sel.innerHTML = '';
+      for (let i = 0; i < 10; i++) {
+        const opt = document.createElement('option');
+        opt.value = i;
+        opt.textContent = this.value === 'row' ? (i + 1) : String.fromCharCode(65 + i);
+        sel.appendChild(opt);
+      }
+    };
+    document.getElementById('missile-select').classList.add('visible');
+  }
+
+  refreshBattle();
+}
+
+// ============================================================
+// BOOT
+// ============================================================
+state = initState();
+initSetup();
+</script>
+</body>
+</html>
